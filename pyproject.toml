@@ -90,6 +90,7 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "check_perf.py" = ["T201"]               # CLI performance checker prints reports
+"check_sdist.py" = ["S603", "T201"]      # CLI sdist checker prints errors and invokes build/pytest
 "profiler.py" = ["T201"]                 # CLI profiler prints reports
 "release.py" = ["S603", "S607", "T201"]  # release script prints progress and invokes git/build/twine
 "tests/*.py" = ["INP001"]                # pytest test directory intentionally omits __init__.py
@@ -108,6 +109,7 @@ pythonpath = ["."]
 ignore = [
     "CONTRIBUTING.md",
     "check_perf.py",
+    "check_sdist.py",
     "lint",
     "mypy.ini",
     "profile",
@@ -115,7 +117,5 @@ ignore = [
     "release.py",
     "requirements-dev.txt",
     "requirements.txt",
-    "tests/**",
-    "upstream_tests/**",
-    "upstream_tests_v1/**",
+    "upstream_tests/benchmarks/**",
 ]

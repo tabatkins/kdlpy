@@ -7,8 +7,11 @@ import os
 import shutil
 import subprocess
 import sys
+import zipfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+
+import check_sdist
 
 PROJECT_NAME = "kdlpy"
 TEST_PYPI_URL = "https://test.pypi.org/legacy/"
@@ -92,6 +95,7 @@ def createRelease(argv: Sequence[str] | None = None) -> None:
     buildCmd = findToolCommand("build", "pyproject-build")
     twineCmd = findToolCommand("twine", "twine")
     checkManifestCmd = findToolCommand("check_manifest", "check-manifest")
+    pytestCmd = findToolCommand("pytest", "pytest")
     missingTools: list[str] = []
     if buildCmd is None:
         missingTools.append("build")
@@ -99,8 +103,10 @@ def createRelease(argv: Sequence[str] | None = None) -> None:
         missingTools.append("twine")
     if checkManifestCmd is None:
         missingTools.append("check-manifest")
+    if pytestCmd is None:
+        missingTools.append("pytest")
 
-    if missingTools and (not options.dry_run or buildCmd is None or checkManifestCmd is None):
+    if missingTools and (not options.dry_run or buildCmd is None or checkManifestCmd is None or pytestCmd is None):
         packages = " ".join(missingTools)
         msg = (
             f"Missing required release tool(s): {', '.join(missingTools)}\n"
@@ -156,6 +162,9 @@ def createRelease(argv: Sequence[str] | None = None) -> None:
             )
         else:
             print("Warning: twine is not installed; skipping `twine check`.")
+
+        assert pytestCmd is not None
+        verifyDistArtifacts(distFiles, pytestCmd)
 
         if options.dry_run:
             print("\nDry run succeeded. Built artifacts:")
@@ -351,6 +360,32 @@ def loadPyPiToken(secretsPath: Path, isTest: bool, required: bool) -> tuple[str 
         raise ReleaseError(msg)
     print(f"Warning: {secretsPath.name} not found and TWINE_PASSWORD is not set (required for actual upload).")
     return (None, False)
+
+
+def verifyDistArtifacts(distFiles: Sequence[Path], pytestCmd: Sequence[str]) -> None:
+    """Verify the built sdist runs the full test suite and the wheel only ships kdl/."""
+    sdists = [path for path in distFiles if path.name.endswith(".tar.gz")]
+    if len(sdists) != 1:
+        msg = f"Expected a single sdist tarball in dist/, found {len(sdists)}."
+        raise ReleaseError(msg)
+    wheels = [path for path in distFiles if path.name.endswith(".whl")]
+    if len(wheels) != 1:
+        msg = f"Expected a single wheel in dist/, found {len(wheels)}."
+        raise ReleaseError(msg)
+
+    print(f"==> Verifying sdist {sdists[0].name}...")
+    try:
+        check_sdist.verifySdist(sdists[0], pytestCmd=pytestCmd)
+    except check_sdist.SdistCheckError as exc:
+        raise ReleaseError(str(exc)) from exc
+
+    wheelPath = wheels[0]
+    with zipfile.ZipFile(wheelPath) as archive:
+        topLevels = {name.split("/", 1)[0] for name in archive.namelist()}
+    unexpected = sorted(entry for entry in topLevels if entry != "kdl" and not entry.endswith(".dist-info"))
+    if unexpected:
+        msg = f"Wheel {wheelPath.name} contains unexpected top-level entries: {', '.join(unexpected)}"
+        raise ReleaseError(msg)
 
 
 def cleanBuildArtifacts(projectRoot: Path) -> None:

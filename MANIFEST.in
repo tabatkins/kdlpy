@@ -2,4 +2,8 @@ include README.md
 include semver.txt
 include kdlreformat.py
 graft kdl
+graft tests
+graft upstream_tests
+prune upstream_tests/benchmarks
+graft upstream_tests_v1
 global-exclude *.py[cod] __pycache__
